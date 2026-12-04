@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Citation Support Checker</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #182331;
+      --muted: #465466;
+      --page: #f7f8fa;
+      --border: #8391a3;
+      --accent: #184c80;
+      --highlight: #fff0a8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+    main { max-width: 40rem; padding: clamp(1rem, 5vw, 3rem); margin: 0 auto; }
+    h1 { font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.15; margin: 0; }
+    h2 { margin: 0; font-size: 1.375rem; }
+    form { display: grid; gap: 1rem; margin: 1.5rem 0; }
+    label { display: block; font-weight: 650; margin-bottom: .25rem; }
+    input, textarea, button { font: inherit; }
+    input, textarea { width: 100%; padding: .625rem .75rem; border: 1px solid var(--border); border-radius: .375rem; }
+    textarea { resize: vertical; }
+    button { justify-self: start; min-height: 44px; background: var(--accent); color: white; border: 0; border-radius: .375rem; padding: .5rem 1.25rem; cursor: pointer; }
+    button:hover { filter: brightness(.88); }
+    button:disabled { opacity: .7; cursor: wait; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    a { color: var(--accent); }
+    #status, #guard { color: var(--muted); }
+    #result { border-top: 1px solid var(--border); padding-top: 1.25rem; overflow-wrap: anywhere; }
+    blockquote { margin: .75rem 0; }
+    mark { background: var(--highlight); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Citation Support Checker</h1>
+    <p>Check whether the cited paper’s abstract supports your sentence.</p>
+    <form id="check-form">
+      <div>
+        <label for="sentence">Sentence</label>
+        <textarea id="sentence" name="sentence" rows="3" maxlength="2000" required></textarea>
+      </div>
+      <div>
+        <label for="doi">DOI</label>
+        <input id="doi" name="doi" maxlength="512" placeholder="10.1103/PhysRevLett.116.061102" spellcheck="false" required>
+      </div>
+      <button type="submit">Check</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="result" aria-labelledby="verdict" hidden>
+      <h2 id="verdict" tabindex="-1"></h2>
+      <p id="reason"></p>
+      <blockquote id="evidence"><mark id="quote"></mark></blockquote>
+      <p id="paper"><a id="paper-link"></a></p>
+      <p id="guard" hidden>The quote guard changed the model’s answer.</p>
+    </section>
+  </main>
+  <script>
+    const field = (id) => document.getElementById(id);
+    const form = field("check-form");
+    const button = form.querySelector("button");
+    const labels = {
+      supported: "Supported",
+      not_supported: "Not supported",
+      cant_tell: "Can’t tell",
+    };
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const sentence = field("sentence").value.trim();
+      const doi = field("doi").value.trim();
+      field("result").hidden = true;
+      if (!sentence || !doi) {
+        field("status").textContent = "Enter a sentence and a DOI.";
+        field(sentence ? "doi" : "sentence").focus();
+        return;
+      }
+
+      button.disabled = true;
+      field("status").textContent = "Checking citation…";
+      try {
+        const response = await fetch("/check", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({sentence, doi}),
+        });
+        if (response.status === 422) {
+          field("status").textContent = "Enter a DOI such as 10.1103/PhysRevLett.116.061102.";
+          field("doi").focus();
+          return;
+        }
+        if (!response.ok) throw new Error("Request failed");
+        const data = await response.json();
+        field("verdict").textContent = labels[data.verdict];
+        field("reason").textContent = data.reason;
+        field("quote").textContent = data.quote;
+        field("evidence").hidden = !data.quote;
+        field("paper").hidden = !data.paper;
+        if (data.paper) {
+          const {title, year, link} = data.paper;
+          field("paper-link").textContent = year ? title + " (" + year + ")" : title;
+          field("paper-link").href = link;
+        }
+        field("guard").hidden = !data.guard_changed;
+        field("status").textContent = "";
+        field("result").hidden = false;
+        field("verdict").focus();
+      } catch {
+        field("status").textContent = "Could not complete the check. Try again.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
