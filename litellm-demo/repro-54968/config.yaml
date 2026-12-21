@@ -1,0 +1,22 @@
+# Routing from https://github.com/BerriAI/litellm/issues/54968.
+model_list:
+  - model_name: head
+    litellm_params:
+      model: openai/head
+      api_base: http://127.0.0.1:8765/fail
+      api_key: test
+  - model_name: second
+    litellm_params:
+      model: openai/second
+      api_base: http://127.0.0.1:8765/ok
+      api_key: test
+router_settings:
+  num_retries: 0
+  model_group_alias:
+    my-router: head
+  fallbacks:
+    - my-router:
+        - head
+        - second
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
