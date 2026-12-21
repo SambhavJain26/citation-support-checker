@@ -1,0 +1,19 @@
+model_list:
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_base: http://127.0.0.1:8765/fail
+      api_key: stub-only
+  - model_name: openai-backup
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_base: https://api.openai.com/v1
+      api_key: os.environ/OPENAI_API_KEY
+
+router_settings:
+  num_retries: 0
+  fallbacks:
+    - gpt-4o-mini: [openai-backup]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
